@@ -1,4 +1,15 @@
-const RAW_API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const isLocal =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" ||
+     window.location.hostname === "127.0.0.1" ||
+     window.location.hostname === "");
+
+const DEFAULT_PROD_API_URL = "https://a-diva-has-duties.onrender.com";
+
+const RAW_API_URL =
+    import.meta.env.VITE_API_URL ||
+    (isLocal ? "http://localhost:8000" : DEFAULT_PROD_API_URL);
+
 const API_URL = RAW_API_URL.replace(/\/+$/, "");
 
 async function request(path, options = {}) {
@@ -24,9 +35,15 @@ async function request(path, options = {}) {
         });
     } catch (err) {
         if (err.message === "Failed to fetch" || err.name === "TypeError") {
-            throw new Error(
-                `Unable to connect to backend (${API_URL}). On Render's free tier, the server sleeps after 15 min and takes ~60s to wake up. Please wait a moment and try again.`
-            );
+            if (API_URL.includes("localhost") || API_URL.includes("127.0.0.1")) {
+                throw new Error(
+                    `Unable to connect to local backend (${API_URL}). Please ensure your local FastAPI backend is running with: cd backend && uvicorn main:app --reload --port 8000`
+                );
+            } else {
+                throw new Error(
+                    `Unable to connect to backend (${API_URL}). If using Render's free tier, the backend sleeps after 15 min of inactivity and takes ~60s to wake up. Try opening ${API_URL}/health in a new tab to wake it up.`
+                );
+            }
         }
         throw err;
     }
