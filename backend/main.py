@@ -38,12 +38,26 @@ except Exception as e:
 app = FastAPI(title="A Diva Has Duties API")
 
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "https://a-diva-has-duties-1.onrender.com")
+
+# Allow localhost (dev), the configured production frontend, and any Render preview/hosted domains
+origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://localhost:8000",
+]
+for origin in FRONTEND_ORIGIN.split(","):
+    clean_origin = origin.strip().rstrip("/")
+    if clean_origin and clean_origin not in origins:
+        origins.append(clean_origin)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[FRONTEND_ORIGIN],
+    allow_origins=origins,
+    allow_origin_regex=r"https://.*\.onrender\.com",
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*"]
+    allow_headers=["*"],
 )
 
 CHARACTERS = ["witch_cat", "raccoon_baker", "penguin_wizard"]
@@ -163,6 +177,12 @@ def generate_subtasks(title: str) -> list[str]:
 # ─── Auth endpoints ────────────────────────────────────────────
 @app.post("/auth/signup")
 def signup(req: SignupRequest):
+    if not supabase:
+        raise HTTPException(
+            status_code=500,
+            detail="Database connection is not initialized. Please ensure SUPABASE_URL and SUPABASE_KEY are configured in environment variables."
+        )
+
     try:
         auth_response = supabase.auth.sign_up({
             "email": req.email,
@@ -192,13 +212,24 @@ def signup(req: SignupRequest):
 
 @app.post("/auth/login")
 def login(req: LoginRequest):
+    if not supabase:
+        raise HTTPException(
+            status_code=500,
+            detail="Database connection is not initialized. Please ensure SUPABASE_URL and SUPABASE_KEY are configured in environment variables."
+        )
+
     try:
         auth_response = supabase.auth.sign_in_with_password({
             "email": req.email,
             "password": req.password
         })
     except Exception as e:
-        raise HTTPException(status_code=400, detail="Invalid email or password")
+        err_str = str(e)
+        if "confirm" in err_str.lower():
+            detail_msg = "Please confirm your email address before logging in, or disable 'Confirm email' in Supabase Auth."
+        else:
+            detail_msg = "Invalid email or password."
+        raise HTTPException(status_code=400, detail=detail_msg)
 
     user_id = auth_response.user.id
     user_record = supabase.table("profiles").select("*").eq("id", user_id).execute()

@@ -18,8 +18,12 @@ export default function SignUp() {
         setError("");
         setLoading(true);
 
-        try{
+        try {
             const account = await api.signup(username, email, password);
+            if (!account.access_token) {
+                setError("Account created! Please check your email to confirm your account (or disable 'Confirm email' in Supabase to sign in instantly).");
+                return;
+            }
             updateUser(account);
             navigate("/character-select");
         } catch (err) {

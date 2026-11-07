@@ -1,4 +1,5 @@
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const RAW_API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
+const API_URL = RAW_API_URL.replace(/\/+$/, "");
 
 async function request(path, options = {}) {
     const headers = { "Content-Type": "application/json" };
@@ -15,10 +16,21 @@ async function request(path, options = {}) {
         console.error("Error reading token from localStorage:", e);
     }
 
-    const res = await fetch(`${API_URL}${path}`, {
-        headers: headers,
-        ...options,
-    });
+    let res;
+    try {
+        res = await fetch(`${API_URL}${path}`, {
+            headers: headers,
+            ...options,
+        });
+    } catch (err) {
+        if (err.message === "Failed to fetch" || err.name === "TypeError") {
+            throw new Error(
+                `Unable to connect to backend (${API_URL}). On Render's free tier, the server sleeps after 15 min and takes ~60s to wake up. Please wait a moment and try again.`
+            );
+        }
+        throw err;
+    }
+
     if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         let errorMsg = `Request to ${path} failed`;
